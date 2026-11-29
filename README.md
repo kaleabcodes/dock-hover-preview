@@ -6,12 +6,13 @@
 
 **Live window previews for the GNOME dock.**
 
-Hover a running app in the dock to see its open windows — then switch, peek
-or close them without leaving the dock.
+Hover a running app in the dock to see its open windows, then switch to one,
+peek at it or close it without leaving the dock.
 
+[![GNOME Extensions](https://img.shields.io/badge/GNOME%20Extensions-Dock%20Hover%20Preview-4a86cf.svg?logo=gnome&logoColor=white)](https://extensions.gnome.org/extension/11074/dock-hover-preview/)
+[![GNOME Shell 47–50](https://img.shields.io/badge/GNOME%20Shell-47%20%7C%2048%20%7C%2049%20%7C%2050-4a86cf.svg)](#requirements)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
-[![GNOME Shell 47–50](https://img.shields.io/badge/GNOME%20Shell-47%20%7C%2048%20%7C%2049%20%7C%2050-4a86cf.svg?logo=gnome&logoColor=white)](https://www.gnome.org)
-[![Release](https://github.com/kaleabcodes/dock-hover-preview/actions/workflows/release.yml/badge.svg)](https://github.com/kaleabcodes/dock-hover-preview/actions/workflows/release.yml)
+[![CI](https://github.com/kaleabcodes/dock-hover-preview/actions/workflows/ci.yml/badge.svg)](https://github.com/kaleabcodes/dock-hover-preview/actions/workflows/ci.yml)
 
 [<img src="https://raw.githubusercontent.com/andyholmes/gnome-shell-extensions-badge/master/get-it-on-ego.svg" alt="Get it on GNOME Extensions" height="100">](https://extensions.gnome.org/extension/11074/dock-hover-preview/)
 
@@ -21,37 +22,42 @@ or close them without leaving the dock.
 
 ## Features
 
-- **Live thumbnails** of every window, updating in real time
-- **Scrollable previews** — readable thumbnails even with many windows; scroll
-  with the mouse wheel, touchpad or scrollbar
-- **Full window titles** — rest on a truncated title to read it in a tooltip
-- **Monitor filtering** — optionally show only windows on the hovered dock's screen
-- **Peek** — rest on a thumbnail to fade out other windows and see it in place
-- **Quick actions** — click to switch, click again to minimize, middle-click
-  or × to close
-- **Keyboard navigation** — focus the dock with Ctrl+Alt+Tab, then use the
-  arrow keys to open and browse previews
-- **Works with any dock** — Dash to Dock, Ubuntu Dock or the built-in dash,
-  on any screen edge
-- **Media controls** — album art, title and ⏮ ⏯ ⏭ for apps playing music
-  or video (Spotify, browsers, VLC…), even with no window open
-- **Configurable** — delays, sizes, visible elements, opacity and animations
+**Previews**
+
+- **Live thumbnails** of every window of the hovered app, updated in real time
+- **Peek**: rest on a thumbnail to fade out the other windows and see that one in place
+- **Full titles**: rest on a cut-off title to read it in a tooltip
+- **Scrolling** when an app has more windows than fit on screen
+- **Minimized windows** are dimmed and marked, so you can tell them apart
+- **Media controls**: album art, track title, and previous / play-pause / next
+  buttons for apps playing music or video (Spotify, browsers, VLC and others),
+  even when the app has no window open
+
+**Actions**
+
+- Click a preview to switch to that window, click again to minimize it
+- Middle-click, or click ×, to close a window
+- Drag a preview onto a workspace in the overview to move the window there
+- Optionally scroll over a dock icon to cycle through the app's windows
+
+**Fits your desktop**
+
+- Works with **Dash to Dock, Ubuntu Dock and the built-in dash**, on any screen edge
+- Follows the **light and dark** system style
+- Can show only windows on the **current workspace** or **current monitor**
+- Full **keyboard** and **touch screen** support
+- Delays, sizes, visible elements, opacity and animations are all adjustable
 
 ![Peeking at a window](screenshots/peek.png)
 
 ## Installation
 
-Requires **GNOME Shell 47, 48, 49 or 50** (e.g. Ubuntu 24.10 or newer, Fedora 41 or newer).
-Works with the built-in dash, Dash to Dock, Ubuntu Dock, and docks that build on
-GNOME Shell's dash items (such as Dash to Panel).
+### From GNOME Extensions (recommended)
 
-### From extensions.gnome.org (recommended)
-
-[<img src="https://raw.githubusercontent.com/andyholmes/gnome-shell-extensions-badge/master/get-it-on-ego.svg" alt="Get it on GNOME Extensions" height="100">](https://extensions.gnome.org/extension/11074/dock-hover-preview/)
-
-Open the page above and switch the extension on, or install it from the
-**Extension Manager** app by searching for "Dock Hover Preview". Updates then
-arrive automatically.
+Install it from the [extension's page on extensions.gnome.org](https://extensions.gnome.org/extension/11074/dock-hover-preview/)
+using the on/off switch (this needs the GNOME browser integration), or search
+for **Dock Hover Preview** in the **Extension Manager** app. Updates are
+installed automatically.
 
 ### With the install script
 
@@ -59,11 +65,11 @@ arrive automatically.
 curl -fsSL https://raw.githubusercontent.com/kaleabcodes/dock-hover-preview/main/install.sh | bash
 ```
 
-Then **log out and back in** — on Wayland, GNOME loads new extensions at
-login. Run the same command again to update.
+Then **log out and back in**. On Wayland, GNOME only loads new or updated
+extension code at login. Run the same command again to update.
 
 <details>
-<summary>Install from source</summary>
+<summary>From source</summary>
 
 ```bash
 git clone https://github.com/kaleabcodes/dock-hover-preview.git
@@ -71,16 +77,30 @@ cd dock-hover-preview
 ./install.sh
 ```
 
+This links the folder into `~/.local/share/gnome-shell/extensions`, so
+`git pull` followed by a new login updates it.
+
 </details>
 
 <details>
 <summary>Uninstall</summary>
+
+If you installed from GNOME Extensions, remove it in the **Extensions** or
+**Extension Manager** app. If you used the script:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kaleabcodes/dock-hover-preview/main/install.sh | bash -s -- --uninstall
 ```
 
 </details>
+
+### Requirements
+
+- **GNOME Shell 47, 48, 49 or 50**, for example Ubuntu 24.10 or newer,
+  Fedora 41 or newer, or Debian 13. Check yours with `gnome-shell --version`.
+- A dock: Dash to Dock, Ubuntu Dock, or GNOME's own dash (shown in the
+  overview). Docks built on GNOME Shell's dash items may work too, but are not
+  tested.
 
 ## Usage
 
@@ -90,14 +110,20 @@ curl -fsSL https://raw.githubusercontent.com/kaleabcodes/dock-hover-preview/main
 | Click a preview | Switch to that window |
 | Click the focused window's preview | Minimize it |
 | Rest on a preview | Peek at the window in place |
-| Scroll over the previews | Browse windows that do not fit in the popup |
-| Rest on a truncated window title | Read the full title |
+| Rest on a cut-off title | Show the full title |
+| Scroll over the previews | Browse windows that don't fit |
 | Middle-click a preview, or click × | Close the window |
-| Drag a preview | Drop the window on a workspace in the overview |
-| Scroll on the dock icon | Cycle through the app's windows (off by default) |
-| Long-press the dock icon (touch) | Open the previews; a second long-press opens the app menu |
+| Drag a preview | Move the window to a workspace in the overview |
+| Scroll over a dock icon | Cycle through the app's windows (off by default) |
+| Long-press a dock icon (touch) | Show the previews; a second long-press opens the app menu |
 
-With the keyboard (dock icons focused with Ctrl+Alt+Tab, then **Dock** or **Dash**):
+Moving from the icon to the popup has a short grace period, so the previews
+stay open while you cross the gap, even diagonally.
+
+### Keyboard
+
+Press **Ctrl+Alt+Tab** and choose **Dock** (or **Dash**) to focus the dock
+icons. Then:
 
 | Key | Result |
 | --- | --- |
@@ -106,62 +132,75 @@ With the keyboard (dock icons focused with Ctrl+Alt+Tab, then **Dock** or **Dash
 | Arrows along the previews, Home, End | Move between previews |
 | Enter or Space | Switch to that window |
 | Delete | Close the window |
-| Tab / Shift+Tab | Move through previews, close buttons and media controls |
-| Arrow toward the dock, or Esc | Back to the dock icon; Esc there closes the previews |
+| Tab, Shift+Tab | Move through previews, close buttons and media controls |
+| Arrow toward the dock, or Esc | Go back to the dock icon; Esc there closes the previews |
 
-## Configuration
+## Settings
 
-Open **Extensions → Dock Hover Preview → Settings**, or run:
+Open the **Extensions** app and click the settings button next to Dock Hover
+Preview, or run:
 
 ```bash
 gnome-extensions prefs dock-hover-preview@kaleabcodes.dev
 ```
 
-Use the search button to find a setting. **Reset All Settings** asks for
-confirmation before restoring the defaults.
+The settings window has a search button, and **Reset All Settings** (on the
+Appearance page) restores the defaults after asking for confirmation.
+
+| Page | Setting | Default | What it does |
+| --- | --- | --- | --- |
+| Behavior | Hover delay | 300 ms | How long to rest on an icon before the previews open |
+| | Hide delay | 250 ms | How long the previews stay open after the pointer leaves |
+| | Current workspace only | On | Hide windows on other workspaces (when off, they show their workspace number) |
+| | Current monitor only | Off | Only show windows on the same screen as the dock |
+| | Click focused window to minimize | On | Clicking the active window's preview minimizes it |
+| | Middle-click to close | On | Middle-clicking a preview closes the window |
+| | Scroll over icon to switch windows | Off | Scrolling over a dock icon cycles through the app's windows |
+| | Drag previews to move windows | On | Dragging a preview opens the overview so you can drop the window on a workspace |
+| | Peek at window | On | Fade out other windows while resting on a preview |
+| | Peek delay | 700 ms | How long to rest on a preview before peeking |
+| | Media controls | On | Show playback controls for apps playing media |
+| Appearance | Preview width | 240 px | Maximum thumbnail width |
+| | Show window titles | On | Title above each thumbnail |
+| | Show app icon | On | App icon next to the title |
+| | Show close button | On | × button on each preview |
+| | Background opacity | 94 % | Opacity of the popup background |
+| | Animation duration | 150 ms | Fade and slide time; `0` turns animations off |
 
 <details>
-<summary>All settings</summary>
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| Hover delay | 300 ms | Time on an icon before the preview opens |
-| Hide delay | 250 ms | Time the preview stays open after the pointer leaves |
-| Current workspace only | On | Hide windows on other workspaces |
-| Current monitor only | Off | Only show windows on the hovered dock's screen |
-| Click focused window to minimize | On | Clicking the active window's preview minimizes it |
-| Middle-click to close | On | Middle-clicking a preview closes the window |
-| Drag previews to a workspace | On | Dragging a preview opens the overview to drop the window on a workspace |
-| Scroll on icon cycles windows | Off | Scrolling on a dock icon switches between the app's windows |
-| Peek at window | On | Fade out other windows while resting on a preview |
-| Peek delay | 700 ms | Time on a preview before peeking |
-| Preview width | 240 px | Maximum thumbnail width |
-| Show titles / app icon / close button | On | Elements shown on each preview |
-| Background opacity | 94 % | Popup background opacity |
-| Animation duration | 150 ms | `0` turns animations off |
+<summary>Screenshot of the settings window</summary>
 
 ![Settings window](screenshots/settings.png)
 
 </details>
 
-Moving between the dock icon and its popup has a brief grace period, so the
-preview stays open while crossing the gap, including diagonal movement.
-
 ## Troubleshooting
 
-- **Nothing happens on hover** — log out and back in after installing, then
-  check that the extension is enabled:
+- **Nothing happens on hover.** Log out and back in after installing or
+  updating, then check that the extension is enabled:
   `gnome-extensions info dock-hover-preview@kaleabcodes.dev`
-- **Errors** — check the shell log:
+- **An app shows its name tooltip instead of previews.** Previews only appear
+  for apps with open windows (or playing media). With **Current workspace
+  only** or **Current monitor only** on, windows elsewhere are not counted.
+- **Something looks broken.** Check the shell log for errors:
   `journalctl -b -o cat _COMM=gnome-shell | grep -i dock-hover`
 
-Still stuck? [Open an issue](https://github.com/kaleabcodes/dock-hover-preview/issues).
+Still stuck? [Open an issue](https://github.com/kaleabcodes/dock-hover-preview/issues)
+with your GNOME Shell version, your dock and any log output.
+
+## Privacy
+
+The extension runs on your computer and collects no data. Media controls read
+the players' standard MPRIS information on your session bus. The only network
+access is album art: when a player gives a web address for the cover (Spotify
+does), GNOME downloads that image to show it. Turn off **Media controls** to
+avoid this.
 
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for development setup and the release
-process.
+[CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, tests and
+release process.
 
 ## License
 
