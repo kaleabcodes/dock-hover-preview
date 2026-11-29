@@ -13,6 +13,8 @@ or close them without leaving the dock.
 [![GNOME Shell 47–50](https://img.shields.io/badge/GNOME%20Shell-47%20%7C%2048%20%7C%2049%20%7C%2050-4a86cf.svg?logo=gnome&logoColor=white)](https://www.gnome.org)
 [![Release](https://github.com/kaleabcodes/dock-hover-preview/actions/workflows/release.yml/badge.svg)](https://github.com/kaleabcodes/dock-hover-preview/actions/workflows/release.yml)
 
+[<img src="https://raw.githubusercontent.com/andyholmes/gnome-shell-extensions-badge/master/get-it-on-ego.svg" alt="Get it on GNOME Extensions" height="100">](https://extensions.gnome.org/extension/11074/dock-hover-preview/)
+
 ![Window previews above the dock](screenshots/preview.png)
 
 </div>
@@ -43,6 +45,16 @@ Requires **GNOME Shell 47, 48, 49 or 50** (e.g. Ubuntu 24.10 or newer, Fedora 41
 Works with the built-in dash, Dash to Dock, Ubuntu Dock, and docks that build on
 GNOME Shell's dash items (such as Dash to Panel).
 
+### From extensions.gnome.org (recommended)
+
+[<img src="https://raw.githubusercontent.com/andyholmes/gnome-shell-extensions-badge/master/get-it-on-ego.svg" alt="Get it on GNOME Extensions" height="100">](https://extensions.gnome.org/extension/11074/dock-hover-preview/)
+
+Open the page above and switch the extension on, or install it from the
+**Extension Manager** app by searching for "Dock Hover Preview". Updates then
+arrive automatically.
+
+### With the install script
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kaleabcodes/dock-hover-preview/main/install.sh | bash
 ```
@@ -69,9 +81,6 @@ curl -fsSL https://raw.githubusercontent.com/kaleabcodes/dock-hover-preview/main
 ```
 
 </details>
-
-> [!NOTE]
-> Coming soon to [extensions.gnome.org](https://extensions.gnome.org).
 
 ## Usage
 
