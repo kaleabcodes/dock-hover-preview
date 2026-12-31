@@ -3,11 +3,13 @@
 // any dock built from the shell's dash items — without depending on them.
 
 import Clutter from 'gi://Clutter';
+import St from 'gi://St';
 import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
 
 import {Timer, debug} from './util.js';
 
 const LONG_PRESS_MS = 425; // under the dock menu's own long press (~500 ms)
+const LONG_PRESS_SLOP = 12; // logical pixels
 
 export class IconTracker {
     constructor({
@@ -28,6 +30,7 @@ export class IconTracker {
         this._longPress = new Timer();
         this._longPressed = null; // the icon whose touch turned into a long press
         this._disabledGestures = [];
+        this._touchPress = null;
 
         // captured-event on the stage sees pointer motion over every shell
         // actor before anything can stop it, wherever the dock lives.
@@ -61,15 +64,40 @@ export class IconTracker {
                 // opens its preview instead.
                 const actor = global.stage.get_event_actor(event);
                 this._onPress(actor);
+                if (this._touchPress) {
+                    // A second finger cancels a pending hold, not the dock's gestures.
+                    if (!this._longPressed)
+                        this._cancelTouchPress();
+                    break;
+                }
                 const icon = findDockAppIcon(actor);
-                this._longPress.stop();
-                if (icon)
+                if (icon) {
+                    const [x, y] = event.get_coords();
+                    this._touchPress = {icon, x, y, sequence: event.get_event_sequence(),
+                        destroyId: icon.connect('destroy', () => {
+                            this._restoreIconGestures();
+                            this._longPressed = null;
+                            this._cancelTouchPress();
+                        })};
                     this._longPress.start(LONG_PRESS_MS, () => this._onLongPress(icon));
+                }
+                break;
+            }
+            case Clutter.EventType.TOUCH_UPDATE: {
+                const press = this._touchPress;
+                if (press && this._longPress.pending && press.sequence === event.get_event_sequence()) {
+                    const [x, y] = event.get_coords();
+                    const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+                    if (Math.hypot(x - press.x, y - press.y) > LONG_PRESS_SLOP * scale)
+                        this._cancelTouchPress();
+                }
                 break;
             }
             case Clutter.EventType.TOUCH_END:
             case Clutter.EventType.TOUCH_CANCEL:
-                this._longPress.stop();
+                if (this._touchPress?.sequence !== event.get_event_sequence())
+                    break;
+                this._cancelTouchPress();
                 this._restoreIconGestures();
                 if (this._longPressed) {
                     // Lifting the finger must not count as a click, which
@@ -99,6 +127,13 @@ export class IconTracker {
     // The dock icon under the pointer, if any.
     get hoveredIcon() {
         return this._currentIcon;
+    }
+
+    _cancelTouchPress() {
+        this._longPress.stop();
+        if (this._touchPress)
+            this._touchPress.icon.disconnect(this._touchPress.destroyId);
+        this._touchPress = null;
     }
 
     _onLongPress(icon) {
@@ -179,7 +214,7 @@ export class IconTracker {
     destroy() {
         global.stage.disconnect(this._stageEventId);
         global.stage.disconnect(this._keyFocusId);
-        this._longPress.stop();
+        this._cancelTouchPress();
         this._restoreIconGestures();
         if (this._currentIcon)
             this._disconnectIcon();

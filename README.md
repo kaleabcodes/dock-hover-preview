@@ -27,11 +27,14 @@ peek at it or close it without leaving the dock.
 - **Live thumbnails** of every window of the hovered app, updated in real time
 - **Peek**: rest on a thumbnail to fade out the other windows and see that one in place
 - **Full titles**: rest on a cut-off title to read it in a tooltip
-- **Scrolling** when an app has more windows than fit on screen
+- **Scrolling** with the wheel, touchpad, scrollbar or arrow buttons when an app
+  has more windows than fit on screen
 - **Minimized windows** are dimmed and marked, so you can tell them apart
-- **Media controls**: album art, track title, and previous / play-pause / next
-  buttons for apps playing music or video (Spotify, browsers, VLC and others),
-  even when the app has no window open
+- **Media controls**: a centered row of previous / play-pause / next buttons
+  below the playing window. Players without an open window get a standalone
+  card with album art, track title and artist.
+- Previews adapt when a window is resized, and keyboard selection stays on
+  the same window when another one closes
 
 **Actions**
 
@@ -146,6 +149,9 @@ gnome-extensions prefs dock-hover-preview@kaleabcodes.dev
 
 The settings window has a search button, and **Reset All Settings** (on the
 Appearance page) restores the defaults after asking for confirmation.
+Preview size and visibility options update an open popup immediately. Keyboard
+and touch instructions are included on the Behavior page. Close, playback and
+scroll buttons show tooltips when hovered or focused.
 
 | Page | Setting | Default | What it does |
 | --- | --- | --- | --- |
@@ -165,7 +171,7 @@ Appearance page) restores the defaults after asking for confirmation.
 | | Show app icon | On | App icon next to the title |
 | | Show close button | On | × button on each preview |
 | | Background opacity | 94 % | Opacity of the popup background |
-| | Animation duration | 150 ms | Fade and slide time; `0` turns animations off |
+| | Animation duration | 150 ms | Popup and peek animation time; `0` turns them off. Also follows the system animation setting |
 
 <details>
 <summary>Screenshot of the settings window</summary>

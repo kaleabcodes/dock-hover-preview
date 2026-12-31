@@ -49,7 +49,34 @@
 
 /* The window that currently has keyboard focus. */
 .dhp-card:focused {
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.dhp-card:focused .dhp-title {
+  font-weight: bold;
+}
+
+.dhp-no-animation .dhp-card {
+  transition-duration: 0ms;
+}
+
+.dhp-scroll-button {
+  padding: 6px;
+  border-radius: 99px;
+  color: #f6f5f4;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dhp-scroll-button StIcon {
+  icon-size: 16px;
+}
+
+.dhp-scroll-button:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.dhp-scroll-button:focus {
+  box-shadow: inset 0 0 0 2px #99c1f1;
 }
 
 /* Keyboard selection must stand apart from hover and the active window. */
@@ -121,31 +148,20 @@
   spacing: 6px;
 }
 
-/* Compact controls under a window's thumbnail. */
+/* A quiet, centered playback bar under a window's thumbnail. */
 .dhp-media-row {
-  spacing: 8px;
-  padding: 8px 2px 0 2px;
-}
-
-.dhp-media-row .dhp-media-title {
-  font-size: 9.5pt;
-}
-
-.dhp-media-row .dhp-media-artist {
-  font-size: 8.5pt;
+  padding: 8px 2px 2px 2px;
+  margin-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .dhp-media-row .dhp-media-controls {
-  spacing: 2px;
+  spacing: 10px;
   padding-top: 0;
 }
 
 .dhp-media-row .dhp-media-button {
-  padding: 5px;
-}
-
-.dhp-media-row .dhp-media-play {
-  padding: 6px;
+  padding: 8px;
 }
 
 .dhp-media-art {
@@ -212,7 +228,20 @@
 }
 
 .dhp-light .dhp-card:focused {
-  border-color: rgba(0, 0, 0, 0.25);
+  border-color: rgba(0, 0, 0, 0.4);
+}
+
+.dhp-light .dhp-scroll-button {
+  color: #1e1e22;
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.dhp-light .dhp-scroll-button:hover {
+  background-color: rgba(0, 0, 0, 0.1);
+}
+
+.dhp-light .dhp-scroll-button:focus {
+  box-shadow: inset 0 0 0 2px #1c71d8;
 }
 
 .dhp-light .dhp-card:focus {
@@ -251,6 +280,10 @@
 
 .dhp-light .dhp-media-artist {
   color: rgba(0, 0, 0, 0.55);
+}
+
+.dhp-light .dhp-media-row {
+  border-top-color: rgba(0, 0, 0, 0.08);
 }
 
 .dhp-light .dhp-media-button {

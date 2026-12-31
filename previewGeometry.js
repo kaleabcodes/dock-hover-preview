@@ -1,3 +1,21 @@
+// Geometry is shared by initial previews and live resize updates. Invalid
+// frames occur while a window is opening or losing its compositor actor.
+export function thumbnailGeometry(frame, buffer, maxWidth, maxHeight) {
+    if (![frame.width, frame.height, buffer.width, buffer.height, maxWidth, maxHeight]
+        .every(value => Number.isFinite(value) && value > 0) ||
+        ![frame.x, frame.y, buffer.x, buffer.y].every(Number.isFinite))
+        return null;
+    const scale = Math.min(maxWidth / frame.width, maxHeight / frame.height, 1);
+    return {
+        width: Math.max(1, Math.round(frame.width * scale)),
+        height: Math.max(1, Math.round(frame.height * scale)),
+        x: Math.round((buffer.x - frame.x) * scale),
+        y: Math.round((buffer.y - frame.y) * scale),
+        bufferWidth: Math.max(1, Math.round(buffer.width * scale)),
+        bufferHeight: Math.max(1, Math.round(buffer.height * scale)),
+    };
+}
+
 // A trapezoid from the icon's facing edge to the popup's facing edge.
 // Unlike a bounding rectangle, it doesn't keep a popup open while the
 // pointer travels sideways along unrelated dock icons. Pure for testing.

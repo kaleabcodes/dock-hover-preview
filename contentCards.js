@@ -11,15 +11,13 @@ import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
-import {orientationProps} from './util.js';
+import {addTooltip, orientationProps} from './util.js';
 
 const CARD_WIDTH = 240;
 const CARD_ART_SIZE = 96;
-const ROW_ART_SIZE = 32;
 
-// Album art, title, artist and ⏮ ⏯ ⏭, kept in sync with the player.
-// `compact`: one row (art, text, buttons) for inside a window card;
-// otherwise a column for the standalone card.
+// Window previews need only playback buttons; the window already shows
+// the track. A standalone card also shows album art, title and artist.
 export const MediaControls = GObject.registerClass(
 class MediaControls extends St.BoxLayout {
     constructor(player, {compact}) {
@@ -29,27 +27,32 @@ class MediaControls extends St.BoxLayout {
             x_expand: true,
         });
         this._player = player;
+        this._art = null;
+        this._title = null;
+        this._artist = null;
 
-        this._art = new St.Icon({
-            style_class: 'dhp-media-art',
-            icon_size: compact ? ROW_ART_SIZE : CARD_ART_SIZE,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        const align = compact ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER;
-        this._title = label('dhp-media-title', align);
-        this._artist = label('dhp-media-artist', align);
-
-        const text = new St.BoxLayout({
-            ...orientationProps(Clutter.Orientation.VERTICAL),
-            x_expand: compact,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        text.add_child(this._title);
-        text.add_child(this._artist);
+        if (!compact) {
+            this._art = new St.Icon({
+                style_class: 'dhp-media-art',
+                icon_size: CARD_ART_SIZE,
+                x_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            this._title = label('dhp-media-title', Clutter.ActorAlign.CENTER);
+            this._artist = label('dhp-media-artist', Clutter.ActorAlign.CENTER);
+            const text = new St.BoxLayout({
+                ...orientationProps(Clutter.Orientation.VERTICAL),
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            text.add_child(this._title);
+            text.add_child(this._artist);
+            this.add_child(this._art);
+            this.add_child(text);
+        }
 
         const buttons = new St.BoxLayout({
             style_class: 'dhp-media-controls',
+            x_expand: compact,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -61,8 +64,6 @@ class MediaControls extends St.BoxLayout {
         buttons.add_child(this._playPause);
         buttons.add_child(this._next);
 
-        this.add_child(this._art);
-        this.add_child(text);
         this.add_child(buttons);
 
         player.connectObject('changed', () => this._sync(), this);
@@ -71,10 +72,12 @@ class MediaControls extends St.BoxLayout {
 
     _sync() {
         const p = this._player;
-        this._art.gicon = coverIcon(p.trackCoverUrl);
-        this._title.text = p.trackTitle || 'Unknown title';
-        this._artist.text = (p.trackArtists ?? []).join(', ');
-        this._artist.visible = this._artist.text.length > 0;
+        if (this._art) {
+            this._art.gicon = coverIcon(p.trackCoverUrl);
+            this._title.text = p.trackTitle || 'Unknown title';
+            this._artist.text = (p.trackArtists ?? []).join(', ');
+            this._artist.visible = this._artist.text.length > 0;
+        }
         this._playPause.child.icon_name = p.status === 'Playing'
             ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
         this._playPause.accessible_name = p.status === 'Playing' ? 'Pause' : 'Play';
@@ -121,10 +124,13 @@ function label(styleClass, xAlign) {
 function button(iconName, accessibleName, onClick) {
     const b = new St.Button({
         style_class: 'dhp-media-button',
+        name: iconName,
         can_focus: true,
+        track_hover: true,
         accessible_name: accessibleName,
         child: new St.Icon({icon_name: iconName}),
     });
     b.connect('clicked', onClick);
+    addTooltip(b, () => b.accessible_name);
     return b;
 }

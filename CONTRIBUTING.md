@@ -37,6 +37,23 @@ Set `DHP_DEBUG=1` to log hover detection and popup placement:
 DHP_DEBUG=1 dbus-run-session gnome-shell --devkit
 ```
 
+Run `npm test`, `glib-compile-schemas --strict --dry-run schemas/`, and
+`bash -n install.sh pack.sh` before submitting changes. The installer test uses
+temporary folders and mocked commands; it never changes your installed extension.
+
+For interaction changes, also check these in a GNOME session:
+
+- Open enough windows to overflow the popup; test wheel, touchpad, arrow
+  buttons and keyboard navigation on each dock edge.
+- Focus a preview or its close button, then close an earlier window. Focus
+  should stay on the same window and action.
+- Resize a window and change preview settings while its popup is open.
+- Start, change and stop media; controls should follow the playing window.
+- Slide away from a touch hold and try multiple fingers; previews must not
+  open from a cancelled hold.
+- Test light/dark appearance, multiple monitors, scaling, animations disabled,
+  and dragging a preview to a workspace (including cancelling the drag).
+
 ## Project layout
 
 | File | Purpose |
@@ -63,15 +80,34 @@ of any specific dock extension.
 
 ## Releasing
 
+### Maintainer review and AI assistance
+
+Read the current [EGO review rules](https://gjs.guide/extensions/review-guidelines/review-guidelines.html)
+and [GNOME best practices](https://gjs.guide/extensions/review-guidelines/best-practices.html)
+before uploading. Technical checks do not establish eligibility or guarantee
+acceptance. GNOME requires the submitting developer to understand, explain,
+debug and maintain the code.
+
+Development of this version included AI assistance. The maintainer is responsible
+for reviewing, understanding and maintaining every submitted file. Temporary
+local-use notices are not included in this approved publication build; the build
+script itself does not strip notices or certify compliance with EGO policy.
+
+The package intentionally excludes tests, development instructions, installers,
+screenshots and other files not needed at runtime. Test the GNOME versions
+claimed in `metadata.json`, including disable/re-enable cleanup and pending
+media lookups, before submitting. Currently the local runtime checks cover
+GNOME 50; older versions have source and mocked compatibility checks.
+
 Pushing a version tag publishes a release:
 
 ```bash
-git tag v1.1
-git push origin v1.1
+git tag v1.6
+git push origin v1.6
 ```
 
 The [Release workflow](.github/workflows/release.yml) checks the sources,
-builds the zip, uploads it to extensions.gnome.org and creates a GitHub
+runs the tests, builds the zip, uploads it to extensions.gnome.org and creates a GitHub
 release. It can also be run manually from the **Actions** tab.
 
 It requires the repository secrets `EGO_USERNAME` and `EGO_PASSWORD`

@@ -8,12 +8,13 @@ const source = readFileSync(new URL('../windowPeek.js', import.meta.url), 'utf8'
     .replace(/^import .*;\n/gm, '')
     .replace('export class WindowPeek', 'this.WindowPeek = class WindowPeek');
 
-function desktop() {
+function desktop(duration = 150) {
     const workspace = {};
     const actors = [];
     const context = vm.createContext({
         Clutter: {AnimationMode: {EASE_OUT_QUAD: 0}},
         Meta: {WindowType: {NORMAL: 0, DIALOG: 1, MODAL_DIALOG: 2, UTILITY: 3}},
+        animationDuration: settings => settings.get_int('animation-duration'),
         global: {
             workspace_manager: {get_active_workspace: () => workspace},
             get_window_actors: () => actors,
@@ -40,7 +41,7 @@ function desktop() {
         actors.push(actor);
         return actor;
     }
-    return {peek: new context.WindowPeek(), window};
+    return {peek: new context.WindowPeek({get_int: () => duration}), window};
 }
 
 test('peek only reveals windows visible on the active workspace', () => {
@@ -52,6 +53,31 @@ test('peek only reveals windows visible on the active workspace', () => {
         assert.equal(current.opacity, 255);
         assert.equal(peek.active, false);
     }
+});
+
+test('zero animation duration fades and restores without a transition delay', () => {
+    const {peek, window} = desktop(0);
+    const first = window();
+    const second = window({opacity: 180});
+    second.ease = params => {
+        assert.equal(params.duration, 0);
+        second.opacity = params.opacity;
+    };
+    peek.peek(first.meta_window);
+    assert.equal(second.opacity, 0);
+    peek.end();
+    assert.equal(second.opacity, 180);
+});
+
+test('destroy restores faded actors and releases settings immediately', () => {
+    const {peek, window} = desktop();
+    const target = window();
+    const other = window({opacity: 190});
+    peek.peek(target.meta_window);
+    peek.destroy();
+    assert.equal(other.opacity, 190);
+    assert.equal(peek._faded.size, 0);
+    assert.equal(peek._settings, null);
 });
 
 test('interrupted restoration keeps the original opacity during rapid target changes', () => {

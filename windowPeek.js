@@ -1,7 +1,6 @@
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
-
-const FADE_TIME_MS = 150;
+import {animationDuration} from './util.js';
 
 // Window types that get faded; docks, desktop icons and menus are left alone.
 const FADED_TYPES = new Set([
@@ -14,9 +13,15 @@ const FADED_TYPES = new Set([
 // "Peek": fades out every other window on the workspace so one window can
 // be seen in place, then restores them.
 export class WindowPeek {
-    constructor() {
+    constructor(settings) {
+        this._settings = settings;
         this._faded = new Map(); // window actor -> {id, opacity}
         this._target = null;
+    }
+
+    destroy() {
+        this.end(false);
+        this._settings = null;
     }
 
     get active() {
@@ -63,7 +68,7 @@ export class WindowPeek {
         }
         actor.ease({
             opacity: 0,
-            duration: FADE_TIME_MS,
+            duration: animationDuration(this._settings),
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
     }
@@ -77,10 +82,10 @@ export class WindowPeek {
             actor.disconnect(saved.id);
             this._faded.delete(actor);
         };
-        if (animate) {
+        if (animate && animationDuration(this._settings) > 0) {
             actor.ease({
                 opacity: saved.opacity,
-                duration: FADE_TIME_MS,
+                duration: animationDuration(this._settings),
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
                 // Keep the saved opacity if another peek interrupts restoration.
                 onStopped: finished => {

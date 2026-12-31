@@ -15,7 +15,7 @@ set -euo pipefail
 REPO=kaleabcodes/dock-hover-preview
 BRANCH=main
 UUID=dock-hover-preview@kaleabcodes.dev
-EXT_DIR="$HOME/.local/share/gnome-shell/extensions"
+EXT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions"
 DEST="$EXT_DIR/$UUID"
 FILES=(extension.js prefs.js iconTracker.js previewPopup.js previewGeometry.js windowCard.js contentCards.js contentSources.js mediaMatch.js
        windowPeek.js previewController.js util.js stylesheet.css metadata.json LICENSE)
@@ -46,34 +46,61 @@ if [[ "${1:-}" == "--uninstall" ]]; then
 fi
 
 mkdir -p "$EXT_DIR"
-rm -rf "$DEST"
+TMP=$(mktemp -d "$EXT_DIR/.dock-hover-preview.XXXXXX")
+cleanup() {
+    local status=$?
+    if [[ $status -ne 0 && ( -e "$TMP/previous" || -L "$TMP/previous" ) ]]; then
+        rm -rf -- "$DEST"
+        mv -- "$TMP/previous" "$DEST"
+        echo "Installation failed; restored the previous version." >&2
+    fi
+    rm -rf -- "$TMP"
+    return "$status"
+}
+trap cleanup EXIT
 
 # Running from a clone: link it for development.
-SRC=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" 2>/dev/null && pwd || true)
+SRC=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" 2>/dev/null && pwd -P || true)
 if [[ -n "$SRC" && -f "$SRC/metadata.json" && -f "$SRC/extension.js" ]]; then
-    glib-compile-schemas "$SRC/schemas"
-    ln -s "$SRC" "$DEST"
-    echo "Linked $DEST -> $SRC"
+    for file in "${FILES[@]}"; do
+        if [[ ! -f "$SRC/$file" ]]; then
+            echo "Missing source file: $file" >&2
+            exit 1
+        fi
+    done
+    glib-compile-schemas --strict "$SRC/schemas"
+    ln -s "$SRC" "$TMP/new"
 else
     # Piped from curl: download the latest code and install a copy.
-    TMP=$(mktemp -d)
-    trap 'rm -rf "$TMP"' EXIT
+    mkdir "$TMP/source"
     echo "Downloading $REPO ($BRANCH)..."
     curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" |
-        tar -xz -C "$TMP" --strip-components=1
+        tar -xz -C "$TMP/source" --strip-components=1
 
-    mkdir -p "$DEST/schemas"
+    mkdir -p "$TMP/new/schemas"
     for f in "${FILES[@]}"; do
-        cp "$TMP/$f" "$DEST/"
+        cp "$TMP/source/$f" "$TMP/new/"
     done
-    cp "$TMP"/schemas/*.gschema.xml "$DEST/schemas/"
-    glib-compile-schemas "$DEST/schemas"
-    echo "Installed to $DEST"
+    cp "$TMP/source"/schemas/*.gschema.xml "$TMP/new/schemas/"
+    glib-compile-schemas --strict "$TMP/new/schemas"
 fi
 
+python3 - "$TMP/new/metadata.json" "$UUID" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    metadata = json.load(source)
+if metadata.get("uuid") != sys.argv[2]:
+    raise SystemExit("Downloaded extension has an unexpected UUID")
+PY
+
+if [[ -e "$DEST" || -L "$DEST" ]]; then
+    mv -- "$DEST" "$TMP/previous"
+fi
+mv -T -- "$TMP/new" "$DEST"
 set_enabled on
 # Takes effect now if GNOME already knows the extension (e.g. an update).
 gnome-extensions enable "$UUID" 2>/dev/null || true
 
+echo "Installed to $DEST"
 echo "Done. Log out and back in to start Dock Hover Preview."
 echo "Settings: gnome-extensions prefs $UUID"

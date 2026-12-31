@@ -26,6 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Work out version
         id: version
         env:
@@ -45,6 +49,9 @@ jobs:
           for f in *.js; do
             cp "$f" "/tmp/$f.mjs" && node --check "/tmp/$f.mjs"
           done
+
+      - name: Unit tests
+        run: npm test
 
       - name: Build zip
         id: pack

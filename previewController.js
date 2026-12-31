@@ -29,17 +29,22 @@ export class PreviewController {
         this._hideTimer = new Timer();
         this._peekTimer = new Timer();
         this._peekEndTimer = new Timer();
-        this._peek = new WindowPeek();
-        this._media = new MediaSource();
+        this._peek = new WindowPeek(settings);
+        this._mediaRefreshTimer = new Timer();
+        this._media = new MediaSource(() => this._queueMediaRefresh());
         this._pinnedIcon = null;
         this._unpinDock = null;
         this._appSignal = null; // [app, id] while open
         this._appIcon = null;
         this._iconDestroyId = 0;
+        this._windowTitleSignals = [];
         this._keyboard = false; // key focus is on the icon or in the preview
         this._touch = false; // the preview was opened with a long press
         this._dragging = false; // a card is being dragged to a workspace
         this._scrollAccumulator = 0;
+        this._scrollIcon = null;
+        this._lastScrollTime = 0;
+        this._waitingMediaIcon = null;
 
         this._popup = new PreviewPopup(this._settings);
         Main.layoutManager.addTopChrome(this._popup);
@@ -85,17 +90,22 @@ export class PreviewController {
         Main.layoutManager.connectObject('monitors-changed', () => this._close(false), this);
         global.display.connectObject(
             'window-entered-monitor', (_, _monitor, win) => this._onWindowMonitorChanged(win),
-            'window-left-monitor', (_, _monitor, win) => this._onWindowMonitorChanged(win), this);
+            'window-left-monitor', (_, _monitor, win) => this._onWindowMonitorChanged(win),
+            'notify::focus-window', () => this._queueMediaRefresh(), this);
         this._settings.connectObject('changed::current-monitor-only', () => this._refreshApp(),
             'changed::current-workspace-only', () => this._refreshApp(),
             'changed::show-media-controls', () => this._refreshApp(),
             'changed::peek-on-hover', () => this._endPeek(), this);
+        for (const key of ['preview-size', 'show-titles', 'show-app-icon',
+            'show-close-button', 'drag-to-workspace'])
+            this._settings.connectObject(`changed::${key}`, () => this._refreshApp(), this);
     }
 
     destroy() {
+        this._mediaRefreshTimer.stop();
         this._showTimer.stop();
         this._close(false);
-        this._peek.end(false);
+        this._peek.destroy();
 
         this._tracker.destroy();
         this._tracker = null;
@@ -136,8 +146,10 @@ export class PreviewController {
     }
 
     _onIconLeave() {
-        if (!this._keyboard)
+        if (!this._keyboard) {
             this._showTimer.stop();
+            this._waitingMediaIcon = null;
+        }
         // A preview opened by touch has no pointer to follow; it stays
         // until a tap elsewhere, on a card, or on the icon dismisses it.
         if (this._popup.isOpen && !this._touch)
@@ -207,6 +219,8 @@ export class PreviewController {
         if (windows.length === 0 && !extras.player) {
             // Nothing to show: let the dock show its usual name tooltip.
             this._close(true);
+            if (this._settings.get_boolean('show-media-controls'))
+                this._waitingMediaIcon = icon;
             return;
         }
 
@@ -256,14 +270,22 @@ export class PreviewController {
         if (event.is_pointer_emulated())
             return Clutter.EVENT_STOP;
 
+        const now = GLib.get_monotonic_time() / 1000;
+        if (icon !== this._scrollIcon || now - this._lastScrollTime > 500)
+            this._scrollAccumulator = 0;
+        this._scrollIcon = icon;
+        this._lastScrollTime = now;
+
         let step;
         switch (event.get_scroll_direction()) {
         case Clutter.ScrollDirection.UP:
         case Clutter.ScrollDirection.LEFT:
+            this._scrollAccumulator = 0;
             step = -1;
             break;
         case Clutter.ScrollDirection.DOWN:
         case Clutter.ScrollDirection.RIGHT:
+            this._scrollAccumulator = 0;
             step = 1;
             break;
         case Clutter.ScrollDirection.SMOOTH: {
@@ -313,6 +335,7 @@ export class PreviewController {
         // Cleared first: closing drops key focus from the popup, which
         // must not re-enter here through _onFocusElsewhere.
         this._keyboard = false;
+        this._waitingMediaIcon = null;
         this._touch = false;
         this._showTimer.stop();
         this._hideTimer.stop();
@@ -371,6 +394,43 @@ export class PreviewController {
         this._appSignal = [app, id];
         this._appIcon = icon;
         this._iconDestroyId = icon.connect('destroy', () => this._close(false));
+        this._watchWindowTitles(app);
+    }
+
+    _watchWindowTitles(app) {
+        for (const [win, id] of this._windowTitleSignals)
+            win.disconnect(id);
+        this._windowTitleSignals = app.get_windows().map(win =>
+            [win, win.connect('notify::title', () => this._queueMediaRefresh())]);
+    }
+
+    // Let the player's own changed handlers finish before replacing controls.
+    _queueMediaRefresh() {
+        this._mediaRefreshTimer.start(0, () => {
+            if (this._dragging)
+                return;
+            if (!this._appSignal) {
+                // A windowless player's PID lookup may finish after the
+                // initial hover. Open it only if that hover/focus still holds.
+                const icon = this._waitingMediaIcon;
+                if (icon && (this._tracker.hoveredIcon === icon || global.stage.key_focus === icon)) {
+                    const app = icon._delegate.app;
+                    if (this._getExtras(app).player) {
+                        this._open(icon, app);
+                        this._waitingMediaIcon = null;
+                        this._keyboard = global.stage.key_focus === icon;
+                    }
+                }
+                return;
+            }
+            if (!this._popup.isOpen)
+                return;
+            const player = this._getExtras(this._appSignal[0]).player;
+            if (!player && this._popup.windowCount === 0)
+                this._close(true);
+            else
+                this._popup.syncMedia(player);
+        });
     }
 
     // Only the open app's windows matter; others moving between monitors
@@ -384,6 +444,7 @@ export class PreviewController {
         if (!this._appSignal || !this._popup.isOpen || this._dragging)
             return;
         const [app] = this._appSignal;
+        this._watchWindowTitles(app);
         const windows = this._getWindows(app, this._appIcon);
         const extras = this._getExtras(app);
         if (windows.length === 0 && !extras.player) {
@@ -395,6 +456,10 @@ export class PreviewController {
     }
 
     _unwatchApp() {
+        this._mediaRefreshTimer.stop();
+        for (const [win, id] of this._windowTitleSignals)
+            win.disconnect(id);
+        this._windowTitleSignals = [];
         if (this._appSignal) {
             const [app, id] = this._appSignal;
             app.disconnect(id);

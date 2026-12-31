@@ -6,16 +6,14 @@ import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {MediaControls} from './contentCards.js';
-import {Timer, orientationProps} from './util.js';
+import {thumbnailGeometry} from './previewGeometry.js';
+import {addTooltip, orientationProps} from './util.js';
 
 const MIN_CARD_WIDTH = 140;
-const MIN_MEDIA_CARD_WIDTH = 230;
 const THUMBNAIL_ASPECT = 0.66; // max height relative to max width
 const APP_ICON_SIZE = 16;
 const MINIMIZED_OPACITY = 150;
 const DRAG_ACTOR_MAX_SIZE = 160;
-const TITLE_TOOLTIP_DELAY_MS = 500;
-const TITLE_TOOLTIP_MAX_WIDTH = 480;
 
 // One window in the popup: header (app icon, title, workspace badge, close
 // button) above a live thumbnail.
@@ -47,21 +45,18 @@ export const WindowCard = GObject.registerClass({
         this._settings = settings;
         this._onActivated = onActivated;
         this._signals = []; // [object, id]
-        this._titleTimer = new Timer();
         this._titleTooltip = null;
         this._title = null;
         this._minimizedIcon = null;
         this.accessible_name = win.get_title() ?? '';
         this._connect(win, 'notify::title', () => {
-            this.accessible_name = win.get_title() ?? '';
+            this._syncAccessibleName();
             this.hideTitleTooltip();
         });
 
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         this._thumbnail = createThumbnail(win, maxWidth, maxWidth * THUMBNAIL_ASPECT);
-        // Room for the media row (art, title, three buttons) when it's shown.
-        const cardWidth = Math.max(maxWidth,
-            (player ? MIN_MEDIA_CARD_WIDTH : MIN_CARD_WIDTH) * scale);
+        const cardWidth = Math.max(maxWidth, MIN_CARD_WIDTH * scale);
 
         const content = new St.BoxLayout(orientationProps(Clutter.Orientation.VERTICAL));
         const header = this._createHeader(win, app, cardWidth);
@@ -153,8 +148,11 @@ export const WindowCard = GObject.registerClass({
             });
             title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             this._connect(win, 'notify::title', () => title.set_text(win.get_title() ?? ''));
-            title.connect('notify::hover', () => this.syncTitleTooltip());
             this._title = title;
+            this._titleTooltip = addTooltip(title, () => win.get_title() ?? '', {
+                shouldShow: () => (title.hover || this.has_key_focus()) &&
+                    title.clutter_text.get_layout().is_ellipsized(),
+            });
             header.add_child(title);
             shown++;
         } else {
@@ -180,6 +178,7 @@ export const WindowCard = GObject.registerClass({
             header.add_child(new St.Label({
                 style_class: 'dhp-badge',
                 text: `${workspace.index() + 1}`,
+                accessible_name: `Workspace ${workspace.index() + 1}`,
                 y_align: Clutter.ActorAlign.CENTER,
             }));
             shown++;
@@ -188,12 +187,15 @@ export const WindowCard = GObject.registerClass({
         if (s.get_boolean('show-close-button')) {
             const close = new St.Button({
                 style_class: 'dhp-close',
+                name: 'close-window',
                 can_focus: true,
+                track_hover: true,
                 accessible_name: 'Close window',
                 child: new St.Icon({icon_name: 'window-close-symbolic'}),
                 y_align: Clutter.ActorAlign.CENTER,
             });
             close.connect('clicked', () => this.closeWindow());
+            addTooltip(close, 'Close window');
             header.add_child(close);
             shown++;
         }
@@ -210,54 +212,13 @@ export const WindowCard = GObject.registerClass({
     // The full title of a truncated one, shortly after the pointer rests
     // on it or the card gets keyboard focus.
     syncTitleTooltip() {
-        const wanted = () => this._title && (this._title.hover || this.has_key_focus());
-        this.hideTitleTooltip();
-        if (!wanted())
-            return;
-        this._titleTimer.start(TITLE_TOOLTIP_DELAY_MS, () => {
-            if (wanted() && this._title.clutter_text.get_layout().is_ellipsized())
-                this._showTitleTooltip(this._title);
-        });
-    }
-
-    _showTitleTooltip(title) {
-        const monitor = Main.layoutManager.findMonitorForActor(this);
-        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const margin = 8 * scale;
-        const tooltip = new St.Label({
-            style_class: 'dhp-title-tooltip',
-            text: this.window.get_title() ?? '',
-            reactive: false,
-        });
-        if (Main.getStyleVariant() === 'light')
-            tooltip.add_style_class_name('dhp-light');
-        tooltip.clutter_text.line_wrap = true;
-        tooltip.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-        tooltip.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-        this._titleTooltip = tooltip;
-        Main.layoutManager.addTopChrome(tooltip);
-        const [, naturalWidth] = tooltip.get_preferred_width(-1);
-        tooltip.width = Math.min(naturalWidth, TITLE_TOOLTIP_MAX_WIDTH * scale, monitor.width - 2 * margin);
-        const [, height] = tooltip.get_preferred_height(tooltip.width);
-        const [tx, ty] = title.get_transformed_position();
-        const [tw, th] = title.get_transformed_size();
-        const x = Math.max(monitor.x + margin,
-            Math.min(tx + tw / 2 - tooltip.width / 2,
-                monitor.x + monitor.width - tooltip.width - margin));
-        let y = ty - height - margin;
-        if (y < monitor.y + margin)
-            y = ty + th + margin;
-        y = Math.max(monitor.y + margin, Math.min(y, monitor.y + monitor.height - height - margin));
-        tooltip.set_position(Math.round(x), Math.round(y));
+        if (this._titleTooltip)
+            this._titleTooltip.sync();
     }
 
     hideTitleTooltip() {
-        this._titleTimer.stop();
-        if (this._titleTooltip) {
-            Main.layoutManager.removeChrome(this._titleTooltip);
-            this._titleTooltip.destroy();
-            this._titleTooltip = null;
-        }
+        if (this._titleTooltip)
+            this._titleTooltip.hide();
     }
 
     _onClicked(button) {
@@ -285,6 +246,7 @@ export const WindowCard = GObject.registerClass({
             this.add_style_pseudo_class('focused');
         else
             this.remove_style_pseudo_class('focused');
+        this._syncAccessibleName();
     }
 
     // Minimized windows are dimmed and marked, and follow (un)minimizing
@@ -298,6 +260,20 @@ export const WindowCard = GObject.registerClass({
             this.add_style_pseudo_class('minimized');
         else
             this.remove_style_pseudo_class('minimized');
+        this._syncAccessibleName();
+    }
+
+    _syncAccessibleName() {
+        const win = this.window;
+        const workspace = win.get_workspace();
+        const states = [];
+        if (win.has_focus())
+            states.push('Active window');
+        if (win.minimized)
+            states.push('Minimized');
+        if (workspace && !win.is_on_all_workspaces())
+            states.push(`Workspace ${workspace.index() + 1}`);
+        this.accessible_name = [win.get_title() || 'Untitled window', ...states].join(', ');
     }
 
     _connect(obj, signal, callback) {
@@ -308,26 +284,44 @@ export const WindowCard = GObject.registerClass({
 // A live, scaled copy of the window, cropped to its visible frame (the
 // window actor also contains shadows and invisible resize borders).
 function createThumbnail(win, maxWidth, maxHeight) {
-    const frame = win.get_frame_rect();
-    const buffer = win.get_buffer_rect();
-    const scale = Math.min(maxWidth / frame.width, maxHeight / frame.height, 1);
-
     const thumbnail = new Clutter.Actor({
-        width: Math.round(frame.width * scale),
-        height: Math.round(frame.height * scale),
         clip_to_allocation: true,
     });
-
-    const windowActor = win.get_compositor_private();
-    if (windowActor) {
-        thumbnail.add_child(new Clutter.Clone({
-            source: windowActor,
-            x: Math.round((buffer.x - frame.x) * scale),
-            y: Math.round((buffer.y - frame.y) * scale),
-            width: Math.round(buffer.width * scale),
-            height: Math.round(buffer.height * scale),
-        }));
-    }
-
+    const fallback = new St.Icon({icon_name: 'application-x-executable-symbolic', icon_size: 32});
+    thumbnail.add_child(fallback);
+    let clone = null;
+    const sync = () => {
+        const geometry = thumbnailGeometry(win.get_frame_rect(), win.get_buffer_rect(), maxWidth, maxHeight);
+        const source = win.get_compositor_private();
+        const available = geometry && source;
+        const width = available ? geometry.width : maxWidth;
+        const height = available ? geometry.height : maxHeight;
+        thumbnail.set_size(width, height);
+        fallback.visible = !available;
+        const iconSize = 32 * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        fallback.set_position(Math.max(0, (width - iconSize) / 2), Math.max(0, (height - iconSize) / 2));
+        if (clone && clone.source !== source) {
+            clone.destroy();
+            clone = null;
+        }
+        if (!available) {
+            if (clone)
+                clone.hide();
+            return;
+        }
+        if (!clone) {
+            clone = new Clutter.Clone({source});
+            thumbnail.add_child(clone);
+        }
+        clone.show();
+        clone.set_position(geometry.x, geometry.y);
+        clone.set_size(geometry.bufferWidth, geometry.bufferHeight);
+    };
+    win.connectObject('size-changed', sync, 'position-changed', sync, thumbnail);
+    thumbnail.connect('notify::mapped', () => {
+        if (thumbnail.mapped)
+            sync();
+    });
+    sync();
     return thumbnail;
 }

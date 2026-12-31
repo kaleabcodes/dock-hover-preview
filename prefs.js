@@ -63,6 +63,24 @@ export default class DockHoverPreviewPreferences extends ExtensionPreferences {
             'Album art and play/pause/next for apps playing music or video, even with no window open'));
         page.add(content);
 
+        const help = new Adw.PreferencesGroup({
+            title: 'Keyboard & Touch',
+            description: 'Press Ctrl+Alt+Tab and choose Dock or Dash to focus the dock icons.',
+        });
+        help.add(new Adw.ActionRow({
+            title: 'Open and browse previews',
+            subtitle: 'Press the arrow away from the dock to enter previews. Use arrows, Home and End to choose a window.',
+        }));
+        help.add(new Adw.ActionRow({
+            title: 'Switch, close and return',
+            subtitle: 'Enter switches windows. Delete closes a window. Tab reaches buttons. Escape returns to the dock.',
+        }));
+        help.add(new Adw.ActionRow({
+            title: 'Touch screen',
+            subtitle: 'Hold a dock icon to open previews. Tap outside to dismiss. Moving your finger cancels a pending hold.',
+        }));
+        page.add(help);
+
         return page;
     }
 
@@ -84,7 +102,7 @@ export default class DockHoverPreviewPreferences extends ExtensionPreferences {
         style.add(spinRow(settings, 'background-opacity', 'Background opacity',
             'Popup background opacity, in percent', 0, 100, 5));
         style.add(spinRow(settings, 'animation-duration', 'Animation duration',
-            'Milliseconds; 0 turns animations off', 0, 500, 25));
+            'Milliseconds for popup and peek animations; 0 turns them off. Also follows the system animation setting.', 0, 500, 25));
         page.add(style);
 
         const reset = new Adw.PreferencesGroup();

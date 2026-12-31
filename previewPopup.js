@@ -8,7 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {MediaCard} from './contentCards.js';
 import {playingWindowIndex} from './mediaMatch.js';
 import {inTravelCorridor} from './previewGeometry.js';
-import {debug, isVertical, setOrientation} from './util.js';
+import {addTooltip, animationDuration, debug, isVertical, setOrientation} from './util.js';
 import {WindowCard} from './windowCard.js';
 
 const SLIDE_DISTANCE = 8;
@@ -50,6 +50,8 @@ export const PreviewPopup = GObject.registerClass({
         this._app = null;
         this._lastIcon = null;
         this._extras = {player: null};
+        this._windows = [];
+        this._playerWindow = null;
         this._maxCardsLength = 0;
         this._side = St.Side.BOTTOM;
         this._cards = new St.BoxLayout({style_class: 'dhp-cards'});
@@ -60,10 +62,26 @@ export const PreviewPopup = GObject.registerClass({
             hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.NEVER,
         });
+        this._scrollBack = this._scrollButton(-1);
+        this._scrollForward = this._scrollButton(1);
+        this.add_child(this._scrollBack);
         this.add_child(this._scroll);
+        this.add_child(this._scrollForward);
         this._scroll.connect('scroll-event', (_, event) => this._onScroll(event));
-        for (const adjustment of [this._scroll.hadjustment, this._scroll.vadjustment])
-            adjustment.connectObject('notify::value', () => this._clearCardHover(), this);
+        for (const adjustment of [this._scroll.hadjustment, this._scroll.vadjustment]) {
+            adjustment.connectObject('notify::value', () => {
+                this._clearCardHover();
+                this._syncScrollButtons();
+                const focus = global.stage.key_focus;
+                if (focus && this.contains(focus)) {
+                    if (focus instanceof WindowCard)
+                        focus.syncTitleTooltip();
+                    else
+                        focus._dhpSyncTooltip?.();
+                }
+            }, 'notify::upper', () => this._syncScrollButtons(),
+            'notify::page-size', () => this._syncScrollButtons(), this);
+        }
         // Key presses bubble up here from the focused card.
         this.connect('key-press-event', (_, event) => this._onKeyPress(event));
 
@@ -76,6 +94,9 @@ export const PreviewPopup = GObject.registerClass({
 
         const settingsId = settings.connect('changed::background-opacity',
             () => this._syncBackground());
+        settings.connectObject('changed::animation-duration', () => this._syncAnimation(), this);
+        St.Settings.get().connectObject('notify::enable-animations', () => this._syncAnimation(), this);
+        this._syncAnimation();
         this._syncBackground();
         this._scrollLater = 0;
         this._repositionLater = 0;
@@ -99,6 +120,16 @@ export const PreviewPopup = GObject.registerClass({
         return this._icon;
     }
 
+    get windowCount() {
+        return this._windows.length;
+    }
+
+    // Track text updates itself; rebuild only when controls change owner.
+    syncMedia(player) {
+        if (player !== this._extras.player || playingWindow(this._windows, player) !== this._playerWindow)
+            this.setWindows(this._windows, {player});
+    }
+
     /**
      * @param {Extras} [extras]  media controls
      */
@@ -111,6 +142,10 @@ export const PreviewPopup = GObject.registerClass({
         setOrientation(this._cards, this._side === St.Side.LEFT || this._side === St.Side.RIGHT
             ? Clutter.Orientation.VERTICAL
             : Clutter.Orientation.HORIZONTAL);
+        setOrientation(this, isVertical(this._cards)
+            ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL);
+        this._scrollBack.child.icon_name = isVertical(this._cards) ? 'pan-up-symbolic' : 'pan-start-symbolic';
+        this._scrollForward.child.icon_name = isVertical(this._cards) ? 'pan-down-symbolic' : 'pan-end-symbolic';
 
         if (!wasOpen || this._lastIcon !== icon) {
             this._scroll.hadjustment.value = 0;
@@ -126,7 +161,7 @@ export const PreviewPopup = GObject.registerClass({
         this.reactive = true;
         this.show();
 
-        const duration = this._settings.get_int('animation-duration');
+        const duration = animationDuration(this._settings);
         if (wasOpen || duration === 0) {
             // Moving between icons: jump straight to the new spot.
             this.opacity = 255;
@@ -154,44 +189,46 @@ export const PreviewPopup = GObject.registerClass({
     setWindows(windows, extras = this._extras) {
         this._extras = extras;
         this._clearCardHover();
-        // Keep keyboard focus in the popup while its cards are replaced,
-        // then give it to the card now in the same place.
+        // Preserve the selected window and action, even if earlier cards close.
         const focusedIndex = this._focusedCardIndex();
-        if (focusedIndex >= 0)
+        const focusedWindow = focusedIndex >= 0 ? this._cards.get_child_at_index(focusedIndex).window : null;
+        const focusedControl = global.stage.key_focus?.name;
+        const hadFocus = Boolean(global.stage.key_focus && this.contains(global.stage.key_focus));
+        const focusedScrollButton = [this._scrollBack, this._scrollForward].includes(global.stage.key_focus)
+            ? global.stage.key_focus : null;
+        if (hadFocus)
             this.grab_key_focus();
         this._cancelScrollIntoView();
         this._cancelDestroyCards();
         this._cards.destroy_all_children();
+        this._windows = [...windows];
 
         const monitor = Main.layoutManager.findMonitorForActor(this._icon);
         const vertical = isVertical(this._cards);
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         // CSS lengths are logical pixels; monitor geometry is in stage pixels.
         // Bound both dimensions, including unusually tall media cards.
-        const maxWidth = Math.floor(monitor.width * SCREEN_FRACTION / scale - 20);
-        const maxHeight = Math.floor(monitor.height * SCREEN_FRACTION / scale - 20);
+        const maxWidth = Math.max(1, Math.floor(monitor.width * SCREEN_FRACTION / scale - 20 - (vertical ? 0 : 64)));
+        const maxHeight = Math.max(1, Math.floor(monitor.height * SCREEN_FRACTION / scale - 20 - (vertical ? 64 : 0)));
         this._scroll.style = `max-width: ${maxWidth}px; max-height: ${maxHeight}px;`;
         this._maxCardsLength = (vertical ? maxHeight : maxWidth) * scale;
         // With windows, the controls go inside the playing window's card;
         // only an app with no windows gets a separate media card.
-        const playerWindow = extras.player
-            ? playingWindowIndex(windows.map(w => w.get_title() ?? ''), extras.player.trackTitle,
-                windows.findIndex(w => w.has_focus()))
-            : -1;
+        this._playerWindow = playingWindow(windows, extras.player);
         // The setting is in logical pixels; on X11 HiDPI the stage is scaled.
-        const previewWidth = Math.min(this._settings.get_int('preview-size') * scale,
+        const previewWidth = Math.max(1, Math.min(this._settings.get_int('preview-size') * scale,
             monitor.width * SCREEN_FRACTION - 40 * scale,
-            (monitor.height * SCREEN_FRACTION - 140 * scale) / 0.66);
+            (monitor.height * SCREEN_FRACTION - 140 * scale) / 0.66));
         const draggable = this._settings.get_boolean('drag-to-workspace');
 
-        windows.forEach((win, index) => {
+        windows.forEach(win => {
             const card = new WindowCard({
                 win,
                 app: this._app,
                 maxWidth: previewWidth,
                 settings: this._settings,
                 onActivated: () => this.emit('window-activated'),
-                player: index === playerWindow ? extras.player : null,
+                player: win === this._playerWindow ? extras.player : null,
                 draggable,
             });
             card.connect('notify::hover', () =>
@@ -246,16 +283,38 @@ export const PreviewPopup = GObject.registerClass({
                 return GLib.SOURCE_REMOVE;
             });
         }
-        if (focusedIndex >= 0)
-            this.focusCard(focusedIndex);
+        if (focusedScrollButton?.visible && focusedScrollButton.reactive) {
+            focusedScrollButton.grab_key_focus();
+        } else if (hadFocus) {
+            const survivingIndex = windows.indexOf(focusedWindow);
+            this.focusCard(survivingIndex >= 0 ? survivingIndex : Math.max(0, focusedIndex), focusedControl);
+        }
     }
 
     // Gives keyboard focus to a card (clamped to the ones there are).
-    focusCard(index) {
+    focusCard(index, control = null) {
         const cards = this._cards.get_children();
         if (cards.length === 0)
             return;
         const card = cards[clamp(index, 0, cards.length - 1)];
+        if (control) {
+            const find = actor => {
+                if (actor.name === control && actor.can_focus && actor.reactive)
+                    return actor;
+                for (const child of actor.get_children()) {
+                    const found = find(child);
+                    if (found)
+                        return found;
+                }
+                return null;
+            };
+            const button = find(card);
+            if (button) {
+                this._scrollIntoView(card);
+                button.grab_key_focus();
+                return;
+            }
+        }
         // The standalone media card isn't focusable itself; its buttons are.
         if (card.can_focus)
             card.grab_key_focus();
@@ -285,6 +344,43 @@ export const PreviewPopup = GObject.registerClass({
         const policy = length > this._maxCardsLength ? St.PolicyType.AUTOMATIC : St.PolicyType.NEVER;
         this._scroll.hscrollbar_policy = vertical ? St.PolicyType.NEVER : policy;
         this._scroll.vscrollbar_policy = vertical ? policy : St.PolicyType.NEVER;
+        this._scrollBack.visible = this._scrollForward.visible = length > this._maxCardsLength;
+        this._syncScrollButtons();
+    }
+
+    _scrollButton(direction) {
+        const button = new St.Button({
+            style_class: 'dhp-scroll-button',
+            accessible_name: direction < 0 ? 'Previous windows' : 'More windows',
+            can_focus: true,
+            track_hover: true,
+            visible: false,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            child: new St.Icon({icon_name: direction < 0 ? 'pan-start-symbolic' : 'pan-end-symbolic'}),
+        });
+        button.connect('clicked', () => {
+            const adjustment = isVertical(this._cards) ? this._scroll.vadjustment : this._scroll.hadjustment;
+            this._scrollBy(direction * Math.max(120, adjustment.page_size * 0.8));
+        });
+        addTooltip(button, button.accessible_name);
+        return button;
+    }
+
+    _syncScrollButtons() {
+        const adjustment = isVertical(this._cards) ? this._scroll.vadjustment : this._scroll.hadjustment;
+        this._scrollBack.reactive = adjustment.value > adjustment.lower + 1;
+        this._scrollForward.reactive = adjustment.value < adjustment.upper - adjustment.page_size - 1;
+        for (const button of [this._scrollBack, this._scrollForward]) {
+            button.can_focus = button.reactive;
+            button.opacity = button.reactive ? 255 : 80;
+        }
+    }
+
+    _scrollBy(delta) {
+        const adjustment = isVertical(this._cards) ? this._scroll.vadjustment : this._scroll.hadjustment;
+        adjustment.value = clamp(adjustment.value + delta,
+            adjustment.lower, Math.max(adjustment.lower, adjustment.upper - adjustment.page_size));
     }
 
     _cancelScrollIntoView() {
@@ -307,7 +403,7 @@ export const PreviewPopup = GObject.registerClass({
         this._destroyCardsLater = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
             this._destroyCardsLater = 0;
             if (!this.visible && !this._dragging)
-                this._cards.destroy_all_children();
+                this._finishClose();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -427,7 +523,7 @@ export const PreviewPopup = GObject.registerClass({
         this._app = null;
         this.remove_all_transitions();
 
-        const duration = this._settings.get_int('animation-duration');
+        const duration = animationDuration(this._settings);
         if (!animate || duration === 0) {
             this._finishClose();
             return;
@@ -453,9 +549,19 @@ export const PreviewPopup = GObject.registerClass({
         this._cancelReposition();
         this.hide();
         this._cards.destroy_all_children();
+        this._windows = [];
+        this._extras = {player: null};
+        this._playerWindow = null;
+        this._refocus = null;
     }
 
     _clearCardHover() {
+        const hideActions = actor => {
+            actor._dhpHideTooltip?.();
+            for (const child of actor.get_children())
+                hideActions(child);
+        };
+        hideActions(this);
         for (const card of this._cards.get_children()) {
             if (card instanceof WindowCard)
                 card.hideTitleTooltip();
@@ -466,8 +572,6 @@ export const PreviewPopup = GObject.registerClass({
     _onScroll(event) {
         if (event.is_pointer_emulated())
             return Clutter.EVENT_STOP;
-        const vertical = isVertical(this._cards);
-        const adjustment = vertical ? this._scroll.vadjustment : this._scroll.hadjustment;
         let delta;
         switch (event.get_scroll_direction()) {
         case Clutter.ScrollDirection.UP:
@@ -486,8 +590,7 @@ export const PreviewPopup = GObject.registerClass({
         default:
             return Clutter.EVENT_PROPAGATE;
         }
-        adjustment.value = clamp(adjustment.value + delta * 60,
-            adjustment.lower, Math.max(adjustment.lower, adjustment.upper - adjustment.page_size));
+        this._scrollBy(delta * 60);
         return Clutter.EVENT_STOP;
     }
 
@@ -521,6 +624,13 @@ export const PreviewPopup = GObject.registerClass({
         const alpha = this._settings.get_int('background-opacity') / 100;
         const [r, g, b] = light ? LIGHT_BACKGROUND : DARK_BACKGROUND;
         this.style = `background-color: rgba(${r}, ${g}, ${b}, ${alpha});`;
+    }
+
+    _syncAnimation() {
+        if (animationDuration(this._settings) === 0)
+            this.add_style_class_name('dhp-no-animation');
+        else
+            this.remove_style_class_name('dhp-no-animation');
     }
 
     _reposition() {
@@ -559,6 +669,14 @@ export const PreviewPopup = GObject.registerClass({
         debug(`popup ${Math.round(width)}x${Math.round(height)} at ${Math.round(x)},${Math.round(y)}`);
     }
 });
+
+function playingWindow(windows, player) {
+    if (!player)
+        return null;
+    const index = playingWindowIndex(windows.map(win => win.get_title() ?? ''), player.trackTitle,
+        windows.findIndex(win => win.has_focus()));
+    return windows[index] ?? null;
+}
 
 // Which screen edge the dock is on, judged by the edge nearest the icon.
 function getDockSide(icon) {
